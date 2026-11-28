@@ -1,5 +1,6 @@
 import streamlit as st
-from weather_api import call_geo_code, call_weather 
+import pandas as pd
+from weather_api import call_geo_code, call_weather, get_weekly_forecast
 weather_codes = {
 	"0": "Clear sky",
 	"1": "Mainly clear",
@@ -44,6 +45,10 @@ if "search_status" not in st.session_state:
     st.session_state.search_status = False
 if "search_query" not in st.session_state:
     st.session_state.search_query = ""
+if "coordinates" not in st.session_state:
+    st.session_state.coordinates = {}
+if "weather" not in st.session_state:
+    st.session_state.weather = {}
 st.markdown("""
 <style>
 .current-weather-card{
@@ -87,7 +92,7 @@ h1, h2, h3, p {
 st.sidebar.title("Explore")
 page = st.sidebar.radio(
     "Navigation",
-    ["Dashboard","No Name AI Assistant"],
+    ["Dashboard","7 Day Data","No Name AI Assistant"],
     
 )
 if page == "Dashboard":
@@ -119,6 +124,9 @@ if page == "Dashboard":
                             st.session_state.cities.append(city)
                             latitude = coordinates[0]
                             longitude = coordinates[1]
+                            st.session_state.coordinates[city] = {}
+                            st.session_state.coordinates[city]["latitude"] = latitude
+                            st.session_state.coordinates[city]["longitude"] = longitude
                             data = call_weather(latitude, longitude)
 
                             if data is None or "current" not in data:
@@ -127,6 +135,13 @@ if page == "Dashboard":
                             else:
                                 st.session_state.search_query = city
                                 st.session_state.search_status = True
+                                st.session_state.weather[city] = {}
+                                st.session_state.weather[city]["temperature"] = data["current"]["temperature_2m"]
+                                st.session_state.weather[city]["humidity"] = data["current"]["relative_humidity_2m"]
+                                st.session_state.weather[city]["feel_like"] = data["current"]["apparent_temperature"]
+                                st.session_state.weather[city]["wind_speed"] = data["current"]["wind_speed_10m"]
+                                st.session_state.weather[city]["uv_index"] = data["current"]["uv_index"]
+                                st.session_state.weather[city]["weather_code_num"] = data["current"]["weather_code"]
                                 
 
                                 st.rerun()
@@ -138,28 +153,22 @@ if page == "Dashboard":
         
         city = st.session_state.search_query
         with st.spinner("Loading..."):
-            coordinates = call_geo_code(city)
+            latitude = st.session_state.coordinates[city]["latitude"]
+            longitude = st.session_state.coordinates[city]["longitude"]
+            data = st.session_state.weather[city]
+            temperature = data["temperature"]
+            humidity = data["humidity"]
+            feel_like_temp = data["feel_like"]
+            wind_speed = data["wind_speed"]
+            uv_index = data["uv_index"]
+            weather_code_num = data["weather_code_num"]
 
-            if coordinates is not None:
-                latitude = coordinates[0]
-                longitude = coordinates[1]
-                data = call_weather(latitude, longitude)
-
-                if data is not None and "current" in data:
-
-                    temperature = data["current"]["temperature_2m"]
-                    humidity = data["current"]["relative_humidity_2m"]
-                    feel_like_temp = data["current"]["apparent_temperature"]
-                    wind_speed = data["current"]["wind_speed_10m"]
-                    uv_index = data["current"]["uv_index"]
-                    weather_code_num = data["current"]["weather_code"]
-
-                    condition = weather_codes.get(
-                        str(weather_code_num),
-                        "Unknown Weather Code"
-                    )
+            condition = weather_codes.get(
+                str(weather_code_num),
+                "Unknown Weather Code"
+            )
                     
-                    st.markdown(
+            st.markdown(
                         """
                         <div style="text-align: center; font-size: 12px; color: gray;">
                             Weather data by
@@ -180,31 +189,27 @@ if page == "Dashboard":
                 )
 
 
-                    st.markdown(f"""
+            st.markdown(f"""
                     <div class="current-weather-card">
                         <h2>{temperature}F</h2>
                         <p>{condition}</p>
                     </div>
                     """, unsafe_allow_html=True)
-                    col1, col2 = st.columns(2)
-                    with col1:
+            col1, col2 = st.columns(2)
+            with col1:
                         st.markdown(f"""
                         <div class="weather-data-card">
                             <h2>{humidity} %</h2>
                             <p>Humidity</p>
                         </div>
                         """, unsafe_allow_html=True)
-                    with col2:
+            with col2:
                         st.markdown(f"""
                         <div class="weather-data-card">
                             <h2>{feel_like_temp} °F</h2>
                             <p>Feels Like</p>
                         </div>
                         """, unsafe_allow_html=True)
-                else:
-                    st.error("Unable to retrieve weather!")
-            else:
-                st.error("City not found!")
         options = ["Choose another city"] + st.session_state.cities
         choice = st.selectbox(
             "History",
@@ -215,14 +220,56 @@ if page == "Dashboard":
         if choice == "Choose another city":
             st.session_state.search_status = False
             st.session_state.search_query = ""
-
-            
-
             st.rerun()
         elif choice is not None and choice != st.session_state.search_query:
             st.session_state.search_query = choice
             st.session_state.search_status = True
             st.rerun()
+
+elif page == "7 Day Data":
+    options = ["Choose another city"] + st.session_state.cities
+    choice = st.selectbox(
+        "Choose an already searched city or choose another city",
+        options,
+        index = None,
+        placeholder = "Choose another city"
+    )
+    if choice == "Choose another city":
+        with st.form("weekly_weather_search"):
+            another_city = st.text_input("Search a city.")
+            submitted = st.form_submit_button("Search")
+        if submitted:
+            if another_city.strip():
+                coordinates = call_geo_code(another_city)
+                if coordinates is not None:
+                    latitude = coordinates[0]
+                    longitude = coordinates[1]
+                    st.session_state.cities.append(another_city)
+                    st.session_state.coordinates[another_city] = {}
+                    st.session_state.coordinates[another_city]["latitude"] = latitude
+                    st.session_state.coordinates[another_city]["longitude"] = longitude
+                    daily_data = get_weekly_forecast(latitude, longitude)
+                    if daily_data is not None and "daily" in daily_data:
+                        daily = daily_data["daily"]
+                        df = pd.DataFrame(daily)
+                        st.dataframe(df)
+                    else:
+                        st.error("Couldn't retrieve weather!")
+                else:
+                    st.error("City not found!")
+    elif choice is not None:
+        latitude = st.session_state.coordinates[choice]["latitude"]
+        longitude = st.session_state.coordinates[choice]["longitude"]
+        daily_data = get_weekly_forecast(latitude, longitude)
+        if daily_data is not None and "daily" in daily_data:
+            daily = daily_data["daily"]
+            df = pd.DataFrame(daily)
+            st.dataframe(df)
+        else:
+            st.error("Couldn't retrieve weather!")
+        
+        
+
 
 else:
     st.title("Meet AI Assistant")

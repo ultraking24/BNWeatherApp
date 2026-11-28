@@ -54,6 +54,36 @@ def call_weather(latitude, longitude):
     except requests.RequestException as error:
         print(error)
         return None
+def get_weekly_forecast(latitude, longitude):
+    daily_params = {
+        "latitude": latitude,
+        "longitude": longitude,
+        "temperature_unit": "fahrenheit",
+        "wind_speed_unit": "mph",
+        "precipitation_unit": "inch",
+        "daily": [
+            "weather_code",
+            "temperature_2m_max",
+            "temperature_2m_min",
+            "precipitation_sum",
+            "precipitation_probability_max",
+            "wind_speed_10m_max",
+        ],
+        "timezone": "auto",
+        "forecast_days": 7
+    }
+    try:
+        response = requests.get(
+            weather_url,
+            params = daily_params,
+            timeout = 15
+        )
+        response.raise_for_status()
+        weather_data = response.json()
+        return weather_data
+    except requests.RequestException as error:
+        print(error)
+        return None
 
 
 
