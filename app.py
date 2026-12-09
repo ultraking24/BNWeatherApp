@@ -121,7 +121,6 @@ if page == "Dashboard":
                             st.error("City not found!")
 
                         else:
-                            st.session_state.cities.append(city)
                             latitude = coordinates[0]
                             longitude = coordinates[1]
                             st.session_state.coordinates[city] = {}
@@ -133,6 +132,7 @@ if page == "Dashboard":
                                 st.error("Unable to retrieve weather!")
 
                             else:
+                                st.session_state.cities.append(city)
                                 st.session_state.search_query = city
                                 st.session_state.search_status = True
                                 st.session_state.weather[city] = {}
@@ -150,8 +150,9 @@ if page == "Dashboard":
                     st.error(f"Something went wrong: {e}")
 
     else:
-        
         city = st.session_state.search_query
+        if city not in st.session_state.weather:
+            st.error("Please search for this city in the Dashboard first. Please Note that this will be a temperory problem.")
         with st.spinner("Loading..."):
             latitude = st.session_state.coordinates[city]["latitude"]
             longitude = st.session_state.coordinates[city]["longitude"]
@@ -169,47 +170,62 @@ if page == "Dashboard":
             )
                     
             st.markdown(
-                        """
-                        <div style="text-align: center; font-size: 12px; color: gray;">
-                            Weather data by
-                            <a href="https://open-meteo.com/"
-                                target="_blank"
-                                style="color: gray;">
-                                Open-Meteo.com
-                            </a>
-                            |
-                             <a href="https://creativecommons.org/licenses/by/4.0/"
-                                target="_blank"
-                                style="color: gray;">
-                                CC BY 4.0
-                            </a>
-                        </div>
-                        """,
-                    unsafe_allow_html=True
+            """
+            <div style="text-align: center; font-size: 12px; color: gray;">
+                Weather data by
+                <a href="https://open-meteo.com/"
+                    target="_blank"
+                    style="color: gray;">
+                    Open-Meteo.com
+                </a>
+                |
+                <a href="https://creativecommons.org/licenses/by/4.0/"
+                    target="_blank"
+                    style="color: gray;">
+                    CC BY 4.0
+                </a>
+            </div>
+            """,
+            unsafe_allow_html=True
                 )
 
-
+            st.subheader(f"Weather for {city}")
             st.markdown(f"""
-                    <div class="current-weather-card">
-                        <h2>{temperature}F</h2>
+                <div class="current-weather-card">
+                    <h2>{temperature}F</h2>
                         <p>{condition}</p>
                     </div>
                     """, unsafe_allow_html=True)
             col1, col2 = st.columns(2)
             with col1:
-                        st.markdown(f"""
-                        <div class="weather-data-card">
-                            <h2>{humidity} %</h2>
-                            <p>Humidity</p>
-                        </div>
-                        """, unsafe_allow_html=True)
+                st.markdown(f"""
+                <div class="weather-data-card">
+                    <h2>{humidity} %</h2>
+                    <p>Humidity</p>
+                </div>
+                """, unsafe_allow_html=True)
             with col2:
-                        st.markdown(f"""
-                        <div class="weather-data-card">
-                            <h2>{feel_like_temp} °F</h2>
-                            <p>Feels Like</p>
-                        </div>
-                        """, unsafe_allow_html=True)
+                    st.markdown(f"""
+                    <div class="weather-data-card">
+                        <p>Feels Like</p>
+                        <h2>{feel_like_temp} °F</h2>
+                    </div>
+                    """, unsafe_allow_html=True)
+            col3, col4 = st.columns(2)
+            with col3:
+                st.markdown(f"""
+                <div class = "weather-data-card">
+                    <h2>{uv_index}</h2>
+                    <p>UV Index</p>
+                </div>
+                """, unsafe_allow_html = True)
+            with col4:
+                st.markdown(f"""
+                <div class = "weather-data-card">
+                    <h2>{wind_speed}</h2>
+                    <p>Wind Speed</p>
+                </div>
+                """, unsafe_allow_html = True)
         options = ["Choose another city"] + st.session_state.cities
         choice = st.selectbox(
             "History",
@@ -239,24 +255,32 @@ elif page == "7 Day Data":
             another_city = st.text_input("Search a city.")
             submitted = st.form_submit_button("Search")
         if submitted:
-            if another_city.strip():
-                coordinates = call_geo_code(another_city)
-                if coordinates is not None:
-                    latitude = coordinates[0]
-                    longitude = coordinates[1]
-                    st.session_state.cities.append(another_city)
-                    st.session_state.coordinates[another_city] = {}
-                    st.session_state.coordinates[another_city]["latitude"] = latitude
-                    st.session_state.coordinates[another_city]["longitude"] = longitude
-                    daily_data = get_weekly_forecast(latitude, longitude)
-                    if daily_data is not None and "daily" in daily_data:
-                        daily = daily_data["daily"]
-                        df = pd.DataFrame(daily)
-                        st.dataframe(df)
+            with st.spinner():
+                if another_city.strip():
+                    coordinates = call_geo_code(another_city)
+                    if coordinates is not None:
+                        latitude = coordinates[0]
+                        longitude = coordinates[1]
+                        st.session_state.coordinates[another_city] = {}
+                        st.session_state.coordinates[another_city]["latitude"] = latitude
+                        st.session_state.coordinates[another_city]["longitude"] = longitude
+                        daily_data = get_weekly_forecast(latitude, longitude)
+                        if daily_data is not None and "daily" in daily_data:
+                            st.session_state.cities.append(another_city)
+                            daily = daily_data["daily"]
+                            df = pd.DataFrame(daily)
+                            df = df.rename(columns = {
+                                "temperature_2m_max": "High",
+                                "temperature_2m_min": "Low",
+                                "precipitation_sum": "Amount of Precipitation(Inches)",
+                                "precipitation_probability_max": "Highest Chance of Precipitation",
+                                "wind_speed_10m_max": "Maximum Wind Speed"
+                            })
+                            st.dataframe(df)
+                        else:
+                            st.error("Couldn't retrieve weather!")
                     else:
-                        st.error("Couldn't retrieve weather!")
-                else:
-                    st.error("City not found!")
+                        st.error("City not found!")
     elif choice is not None:
         latitude = st.session_state.coordinates[choice]["latitude"]
         longitude = st.session_state.coordinates[choice]["longitude"]
@@ -264,12 +288,16 @@ elif page == "7 Day Data":
         if daily_data is not None and "daily" in daily_data:
             daily = daily_data["daily"]
             df = pd.DataFrame(daily)
+            df = df.rename(columns = {
+                "temperature_2m_max": "High",
+                "temperature_2m_min": "Low",
+                "precipitation_sum": "Amount of Precipitation(Inches)",
+                "precipitation_probability_max": "Highest Chance of Precipitation",
+                "wind_speed_10m_max": "Maximum Wind Speed"
+            })
             st.dataframe(df)
         else:
             st.error("Couldn't retrieve weather!")
-        
-        
-
 
 else:
     st.title("Meet AI Assistant")
