@@ -152,7 +152,33 @@ if page == "Dashboard":
     else:
         city = st.session_state.search_query
         if city not in st.session_state.weather:
-            st.error("Please search for this city in the Dashboard first. Please Note that this will be a temperory problem.")
+            coordinates = st.session_state.coordinates.get(city)
+            if coordinates is None:
+                geo_data = call_geo_code(city)
+                if geo_data is None:
+                    st.error("City not Found!")
+                    st.stop()
+                else:
+                    latitude = geo_data[0]
+                    longitude = geo_data[1]
+                    st.session_state.coordinates[city] = {}
+                    st.session_state.coordinates[city]["latitude"] = latitude
+                    st.session_state.coordinates[city]["longitude"] = longitude
+            else:
+                latitude = coordinates["latitude"]
+                longitude = coordinates["longitude"]
+            data = call_weather(latitude, longitude)
+            if data is None or "current" not in data:
+                st.error("Weather couldn't be retrieved!")
+                st.stop()
+            else:
+                st.session_state.weather[city] = {}
+                st.session_state.weather[city]["temperature"] = data["current"]["temperature_2m"]
+                st.session_state.weather[city]["humidity"] = data["current"]["relative_humidity_2m"]
+                st.session_state.weather[city]["feel_like"] = data["current"]["apparent_temperature"]
+                st.session_state.weather[city]["wind_speed"] = data["current"]["wind_speed_10m"]
+                st.session_state.weather[city]["uv_index"] = data["current"]["uv_index"]
+                st.session_state.weather[city]["weather_code_num"] = data["current"]["weather_code"]
         with st.spinner("Loading..."):
             latitude = st.session_state.coordinates[city]["latitude"]
             longitude = st.session_state.coordinates[city]["longitude"]
